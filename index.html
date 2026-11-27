@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>حسابات الدكان</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f6f5c">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--tx:#1d1d1b;--mut:#76746d;--pri:#1f6f5c;--red:#c0392b;--grn:#1f8a4c;--bd:#e3e0d8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171815;--card:#222320;--tx:#efede6;--mut:#9a978d;--pri:#3fb597;--red:#ef6b5c;--grn:#4cc27d;--bd:#34352f}}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;font-size:16px}
+.w{max-width:560px;margin:0 auto;padding:14px}
+.tabs{display:flex;gap:8px;margin-bottom:14px}
+.tabs button{flex:1;padding:12px;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:10px;font:inherit;font-weight:600}
+.tabs button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.c{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:10px}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+input{width:100%;padding:11px;border:1px solid var(--bd);border-radius:9px;background:var(--bg);color:var(--tx);font:inherit;margin-bottom:8px}
+.b{padding:10px 14px;border:0;border-radius:9px;background:var(--pri);color:#fff;font:inherit;font-weight:600}
+.b.g{background:var(--grn)}.b.s{background:transparent;color:var(--mut);border:1px solid var(--bd)}
+.x{background:none;border:0;color:var(--mut);font-size:18px;padding:4px 8px}
+.m{color:var(--mut);font-size:13px}
+.red{color:var(--red);font-weight:700}.grn{color:var(--grn);font-weight:700}
+.tot{font-size:26px;font-weight:800}
+.cl{cursor:pointer}
+h3{margin:14px 0 8px;font-size:15px;color:var(--mut)}
+.e{text-align:center;color:var(--mut);padding:20px}
+.sg{display:flex;flex-wrap:wrap;gap:6px;max-height:112px;overflow-y:auto;margin-bottom:8px}.sg span{padding:6px 12px;border:1px solid var(--bd);border-radius:16px;background:var(--bg);font-size:14px}
+</style>
+</head>
+<body>
+<div class="w" id="app"></div>
+<datalist id="items"></datalist>
+<script>
+let D={cust:[],cred:[]},tab='c',sel=null;
+try{const s=localStorage.getItem('dukkan');if(s)D=JSON.parse(s)}catch(e){}
+const save=()=>{try{localStorage.setItem('dukkan',JSON.stringify(D))}catch(e){}};
+const id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+const nf=n=>Number(n).toLocaleString('en-US');
+const now=()=>new Date().toLocaleDateString('en-GB')+' '+new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const bal=c=>c.tx.reduce((a,t)=>a+(t.type==='d'?t.amt:-t.amt),0);
+const v=i=>document.getElementById(i).value.trim();
+function addCust(){const n=v('cn');if(!n)return;D.cust.push({id:id(),name:n,tx:[]});save();render()}
+function addDebt(){const c=cur(),n=v('in'),p=parseFloat(v('ip'));if(!n||!(p>0))return alert('اكتب اسم المادة وسعرها');c.tx.push({id:id(),type:'d',name:n,amt:p,date:now()});save();render()}
+function addPay(){const c=cur(),p=parseFloat(v('pp'));if(!(p>0))return alert('اكتب مبلغ التسديد');c.tx.push({id:id(),type:'p',name:v('pn')||'تسديد',amt:p,date:now()});save();render()}
+function delTx(t){if(!confirm('حذف هذا البند؟'))return;const c=cur();c.tx=c.tx.filter(x=>x.id!==t);save();render()}
+function delCust(){if(!confirm('حذف الزبون وكل حسابه؟'))return;D.cust=D.cust.filter(c=>c.id!==sel);sel=null;save();render()}
+function addCreditor(){const n=v('crn');if(!n)return;D.cred.push({id:id(),name:n,inv:[]});save();render()}
+function addInv(){const c=curCr(),p=parseFloat(v('cp'));if(!(p>0))return alert('اكتب مبلغ الفاتورة');c.inv.push({id:id(),name:v('cin'),amt:p,date:now(),paid:null});save();render()}
+function payInv(i){const c=curCr(),x=c.inv.find(y=>y.id===i);x.paid=now();(c.pay=c.pay||[]).push({id:id(),name:'تسديد فاتورة'+(x.name?' - '+x.name:''),amt:x.amt,date:x.paid,inv:i});save();render()}
+function delInv(i){if(!confirm('حذف الفاتورة؟'))return;const c=curCr();c.inv=c.inv.filter(x=>x.id!==i);c.pay=(c.pay||[]).filter(p=>p.inv!==i);save();render()}
+function delCreditor(){if(!confirm('حذف الدائن وكل فواتيره؟'))return;D.cred=D.cred.filter(c=>c.id!==sel);sel=null;save();render()}
+const curCr=()=>D.cred.find(c=>c.id===sel);
+function sug(el){const q=el.value.trim(),b=document.getElementById('sg-'+el.id);b.innerHTML=[...document.querySelectorAll('#items option')].map(o=>o.value).filter(s=>!q||s.includes(q)).map(s=>`<span onclick="pick('${el.id}',this.textContent)">${s}</span>`).join('')}
+function pick(i,s){document.getElementById(i).value=s;document.getElementById('sg-'+i).innerHTML=''}
+const owed=c=>c.inv.reduce((a,x)=>a+x.amt,0)-(c.pay||[]).reduce((a,x)=>a+x.amt,0);
+function addCrPay(){const c=curCr(),p=parseFloat(v('cpp'));if(!(p>0))return alert('اكتب مبلغ التسديد');(c.pay=c.pay||[]).push({id:id(),name:v('cpn')||'تسديد',amt:p,date:now()});save();render()}
+function delCrPay(i){if(!confirm('حذف التسديد؟'))return;const c=curCr();c.pay=c.pay.filter(p=>p.id!==i);save();render()}
+function addCred(){const p=parseFloat(v('cp'));if(!(p>0))return;D.cred.push({id:id(),amt:p,date:now(),paid:null});save();render()}
+function payCred(i){const c=D.cred.find(x=>x.id===i);c.paid=now();save();render()}
+function delCred(i){if(!confirm('حذف الفاتورة؟'))return;D.cred=D.cred.filter(x=>x.id!==i);save();render()}
+const cur=()=>D.cust.find(c=>c.id===sel);
+function render(){
+let h=`<div class="tabs"><button class="${tab==='c'?'on':''}" onclick="tab='c';sel=null;render()">الزبائن</button><button class="${tab==='d'?'on':''}" onclick="tab='d';sel=null;render()">الدائنون</button></div>`;
+if(tab==='c'){
+ if(sel&&cur()){const c=cur(),b=bal(c);
+  h+=`<div class="row" style="margin-bottom:10px"><button class="b s" onclick="sel=null;render()">→ رجوع</button><button class="x" onclick="delCust()">🗑</button></div>
+  <div class="c"><div class="m">${esc(c.name)}</div><div class="tot ${b>0?'red':'grn'}">${nf(b)}</div><div class="m">${b>0?'المبلغ المطلوب منه':b<0?'له رصيد عندنا':'لا يوجد دين'}</div></div>
+  <div class="c"><b>إضافة مادة بالدين</b><input id="in" autocomplete="off" oninput="sug(this)" onfocus="sug(this)" placeholder="اسم المادة (اختر أو اكتب)"><div class="sg" id="sg-in"></div><input id="ip" type="number" inputmode="decimal" placeholder="السعر"><button class="b" onclick="addDebt()">إضافة (التاريخ تلقائي)</button></div>
+  <div class="c"><b>تسديد</b><input id="pp" type="number" inputmode="decimal" placeholder="المبلغ المسدد"><input id="pn" placeholder="ملاحظة / مرفق (اختياري)"><button class="b g" onclick="addPay()">تسجيل التسديد</button></div>
+  <h3>سجل الحساب</h3>`;
+  h+=c.tx.length?[...c.tx].reverse().map(t=>`<div class="c row"><div><div>${esc(t.name)}</div><div class="m">${t.date}</div></div><div class="row"><span class="${t.type==='d'?'red':'grn'}">${t.type==='d'?'+':'−'}${nf(t.amt)}</span><button class="x" onclick="delTx('${t.id}')">✕</button></div></div>`).join(''):'<div class="e">لا توجد حركات</div>';
+ }else{
+  const tot=D.cust.reduce((a,c)=>a+bal(c),0);
+  h+=`<div class="c"><div class="m">مجموع ديون الزبائن</div><div class="tot red">${nf(tot)}</div></div>
+  <div class="c"><input id="cn" placeholder="اسم زبون جديد"><button class="b" onclick="addCust()">إضافة زبون</button></div>`;
+  h+=D.cust.length?D.cust.map(c=>{const b=bal(c);return `<div class="c row cl" onclick="sel='${c.id}';render()"><b>${esc(c.name)}</b><span class="${b>0?'red':'grn'}">${nf(b)}</span></div>`}).join(''):'<div class="e">لا يوجد زبائن بعد</div>';
+ }
+}else if(sel&&curCr()){const c=curCr(),un=c.inv.filter(x=>!x.paid),pd=c.inv.filter(x=>x.paid);
+ h+=`<div class="row" style="margin-bottom:10px"><button class="b s" onclick="sel=null;render()">→ رجوع</button><button class="x" onclick="delCreditor()">🗑</button></div>
+ <div class="c"><div class="m">${esc(c.name)}</div><div class="tot red">${nf(owed(c))}</div><div class="m">المطلوب لهذا الدائن</div></div>
+ <div class="c"><b>إضافة فاتورة</b><input id="cin" autocomplete="off" oninput="sug(this)" onfocus="sug(this)" placeholder="اسم المادة (اختر أو اكتب)"><div class="sg" id="sg-cin"></div><input id="cp" type="number" inputmode="decimal" placeholder="مبلغ الفاتورة"><button class="b" onclick="addInv()">إضافة (التاريخ تلقائي)</button></div><div class="c"><b>تسديد مبلغ للدائن</b><input id="cpp" type="number" inputmode="decimal" placeholder="مبلغ التسديد"><input id="cpn" placeholder="ملاحظة (اختياري)"><button class="b g" onclick="addCrPay()">تسجيل التسديد (التاريخ تلقائي)</button></div><h3>غير مسددة</h3>`;
+ h+=un.length?[...un].reverse().map(x=>`<div class="c row"><div><b class="red">${nf(x.amt)}</b> ${esc(x.name||'')}<div class="m">${x.date}</div></div><div class="row"><button class="b g" onclick="payInv('${x.id}')">تم التسديد</button><button class="x" onclick="delInv('${x.id}')">✕</button></div></div>`).join(''):'<div class="e">لا توجد فواتير</div>';
+ if(pd.length)h+='<h3>مسددة</h3>'+[...pd].reverse().map(x=>`<div class="c row"><div><b>${nf(x.amt)}</b> ${esc(x.name||'')}<div class="m">سُحبت: ${x.date}<br>سُددت: <span class="grn">${x.paid}</span></div></div><button class="x" onclick="delInv('${x.id}')">✕</button></div>`).join('');
+h+=(c.pay&&c.pay.length)?'<h3>سجل التسديدات</h3>'+[...c.pay].reverse().map(p=>`<div class="c row"><div><div>${esc(p.name)}</div><div class="m">${p.date}</div></div><div class="row"><span class="grn">−${nf(p.amt)}</span>${p.inv?'':`<button class="x" onclick="delCrPay('${p.id}')">✕</button>`}</div></div>`).join(''):'';
+}else if(tab==='d'){
+ h+=`<div class="c"><div class="m">مجموع المطلوب للدائنين</div><div class="tot red">${nf(D.cred.reduce((a,c)=>a+owed(c),0))}</div></div>
+ <div class="c"><input id="crn" placeholder="اسم دائن جديد"><button class="b" onclick="addCreditor()">إضافة دائن</button></div>`;
+ h+=D.cred.length?D.cred.map(c=>`<div class="c row cl" onclick="sel='${c.id}';render()"><b>${esc(c.name)}</b><span class="${owed(c)>0?'red':'grn'}">${nf(owed(c))}</span></div>`).join(''):'<div class="e">لا يوجد دائنون بعد</div>';
+}else if(false){
+ const un=D.cred.filter(x=>!x.paid),pd=D.cred.filter(x=>x.paid),tot=un.reduce((a,x)=>a+x.amt,0);
+ h+=`<div class="c"><div class="m">مجموع المطلوب للدائنين</div><div class="tot red">${nf(tot)}</div></div>
+ <div class="c"><input id="cp" type="number" inputmode="decimal" placeholder="مبلغ الفاتورة"><button class="b" onclick="addCred()">إضافة فاتورة</button></div><h3>غير مسددة</h3>`;
+ h+=un.length?[...un].reverse().map(x=>`<div class="c row"><div><b class="red">${nf(x.amt)}</b><div class="m">${x.date}</div></div><div class="row"><button class="b g" onclick="payCred('${x.id}')">تم التسديد</button><button class="x" onclick="delCred('${x.id}')">✕</button></div></div>`).join(''):'<div class="e">لا توجد فواتير</div>';
+ if(pd.length)h+='<h3>مسددة</h3>'+[...pd].reverse().map(x=>`<div class="c row"><div><b>${nf(x.amt)}</b><div class="m">سُحبت: ${x.date}<br>سُددت: <span class="grn">${x.paid}</span></div></div><button class="x" onclick="delCred('${x.id}')">✕</button></div>`).join('');
+}
+document.getElementById('app').innerHTML=h;
+}
+if(D.cred.some(x=>x.amt!==undefined))D.cred=[{id:id(),name:'فواتير سابقة',inv:D.cred}];
+document.getElementById('items').innerHTML='بيض,جبنة,لبنة,خبز,معقود,زعتر,دبس,طحينية,رز,برغل,معكرونة,طحين,سكر,زيت,سميد,شعيرية,ملح,مرتديلا,طون,سردين,حمص,فول,متة,قهوة,شاي,نسكافيه,جيليه,فحم,سولفان,بطاريات,لزيق,قداحات,اندومي,بسكوت,بزر,بطاطا,شوكلا دهن,لبن,كولا,عصير,علكة,مربى,محارم,لودلين,شامبو,كلور,فلاش,مدار,ساطع,صابون,معجون سنان,معجون حلاقة,ليف,سيف,فطر,درة,ماكينة حلاقة,كعك,كروسان'.split(',').map(s=>'<option value="'+s+'">').join('');
+D.cred.forEach(c=>{if(!c.pay){c.pay=[];c.inv.forEach(x=>{if(x.paid)c.pay.push({id:id(),name:'تسديد فاتورة'+(x.name?' - '+x.name:''),amt:x.amt,date:x.paid,inv:x.id})})}});save();
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+render();
+</script>
+</body>
+</html>
